@@ -116,11 +116,13 @@ class SenseNovaLoopMTP(Qwen3_5MTP):
 _original_hf_config_override = SpeculativeConfig.hf_config_override
 
 
-def hf_config_override(hf_config):
+def hf_config_override(hf_config, transformers_mtp_overrides=None):
     """SpeculativeConfig.hf_config_override with SenseNova Loop -> SenseNovaLoopMTP.
 
     Module-level so the draft ModelConfig that stores it stays picklable.
     """
+    # Optional second argument: vLLM 0.35 passes transformers_mtp_overrides, while
+    # vLLM 0.31's original hf_config_override only accepts hf_config.
     if getattr(hf_config, "model_type", None) == "sensenova_loop":
         text_config = getattr(hf_config, "text_config", hf_config)
         # The AWQ release keeps its MTP head under mtp/ and declares 0 layers in the
@@ -129,8 +131,12 @@ def hf_config_override(hf_config):
         n_predict = getattr(text_config, "mtp_num_hidden_layers", None) or 1
         hf_config.model_type = "qwen3_5_mtp"
         hf_config.update({"n_predict": n_predict, "architectures": [MTP_ARCH]})
+        if transformers_mtp_overrides is not None:
+            hf_config.update(transformers_mtp_overrides)
         return hf_config
-    return _original_hf_config_override(hf_config)
+    if transformers_mtp_overrides is None:
+        return _original_hf_config_override(hf_config)
+    return _original_hf_config_override(hf_config, transformers_mtp_overrides)
 
 
 def patch_speculative_config() -> None:
